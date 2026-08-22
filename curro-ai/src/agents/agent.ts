@@ -23,7 +23,8 @@ import { mergeDefaultSkills, resolveDefaultSkills } from "./skills/index.js";
 import { resolveDefaultSubAgents, mergeDefaultSubAgents } from "./sub-agents/index.js";
 import { createTodoRuntime } from "./todos.js";
 import { createMemoryRuntime } from "./memory.js";
-import type { MemoryFile, TodoItem } from "./tools/types.js";
+import { createKnowledgeRuntime } from "./knowledge.js";
+import type { KnowledgeFile, MemoryFile, TodoItem } from "./tools/types.js";
 
 export interface RunAgentRequest {
   chatId: string;
@@ -51,6 +52,8 @@ export interface RunAgentRequest {
   todos?: TodoItem[];
   /** The user's memory files (from the frontend, stored in the browser) available this turn. */
   memory?: MemoryFile[];
+  /** The user's knowledge files (from the frontend, stored in the browser) available this turn. */
+  knowledge?: KnowledgeFile[];
 }
 
 export class AgentRunner {
@@ -94,12 +97,24 @@ export class AgentRunner {
       // of a chat so the agent starts every conversation already knowing its accumulated context.
       const memoryRuntime = createMemoryRuntime(request.memory ?? []);
 
+      // Knowledge runtime for this turn — a browser-backed snapshot of the user's knowledge files
+      // that the `knowledge` tool searches/reads/creates/edits/deletes. Present only for main-agent
+      // tool calls. Unlike memory, the knowledge base has NO pre-added files and is NOT auto-loaded
+      // into context — instead, when a knowledge base exists we append a short hint to the user's
+      // first message so the agent knows to consult it via the `knowledge` tool when relevant.
+      const knowledgeRuntime = createKnowledgeRuntime(request.knowledge ?? []);
+
       // "First user input" = no prior user turn exists in this session's history. On that first
       // message (and only then) we prepend the pre-added memory files so the model has its
-      // persistent context; later turns rely on the `memory` tool to read anything it needs.
+      // persistent context, and append the knowledge-base hint if the user has any knowledge files;
+      // later turns rely on the `memory` / `knowledge` tools to read anything they need.
       const isFirstUserMessage = !session.messages.some((m) => m.role === "user");
       const userContent = isFirstUserMessage
-        ? withFirstMessageMemory(request.userMessage, memoryRuntime.firstMessageContext())
+        ? withFirstMessageContext(
+            request.userMessage,
+            memoryRuntime.firstMessageContext(),
+            knowledgeRuntime.firstMessageHint(),
+          )
         : request.userMessage;
 
       session.messages.push({ role: "user", content: userContent });
@@ -247,6 +262,7 @@ export class AgentRunner {
               skills: skillRuntime,
               todos: todoRuntime,
               memory: memoryRuntime,
+              knowledge: knowledgeRuntime,
               toolCallId: toolCall.id ?? undefined,
               chatId: request.chatId,
               emit: send,
@@ -341,13 +357,22 @@ export class AgentRunner {
 }
 
 /**
- * Prepend the pre-added memory context block (MEMORY.md/SOUL.md/USER.md) to the user's first
- * message of a chat. Returns the raw message unchanged when there is no memory context to add.
+ * Prepend the pre-added memory context block (MEMORY.md/SOUL.md/USER.md) and, when the user has a
+ * knowledge base, the knowledge-base hint to the user's first message of a chat. Each block is
+ * added only when it carries content; the raw message is returned unchanged when neither applies.
  */
-function withFirstMessageMemory(userMessage: string, memoryContext: string): string {
-  const context = memoryContext.trim();
-  if (context.length === 0) return userMessage;
-  return `${context}\n\n${userMessage}`;
+function withFirstMessageContext(
+  userMessage: string,
+  memoryContext: string,
+  knowledgeHint: string,
+): string {
+  const blocks: string[] = [];
+  const memory = memoryContext.trim();
+  const knowledge = knowledgeHint.trim();
+  if (memory.length > 0) blocks.push(memory);
+  if (knowledge.length > 0) blocks.push(knowledge);
+  if (blocks.length === 0) return userMessage;
+  return `${blocks.join("\n\n")}\n\n${userMessage}`;
 }
 
 function clampIterations(requested: number, max: number): number {

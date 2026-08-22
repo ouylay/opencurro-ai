@@ -22,6 +22,7 @@ import { createSkillTool } from "./createskill.js";
 import { todoWriteTool } from "./todowrite.js";
 import { readTodosTool } from "./todoread.js";
 import { memoryTool } from "./memory.js";
+import { knowledgeTool } from "./knowledge.js";
 import { embedUrlTool } from "./embedUrl.js";
 import { attachFilesTool } from "./attachFiles.js";
 
@@ -41,6 +42,8 @@ export type {
   TodoRuntime,
   MemoryFile,
   MemoryRuntime,
+  KnowledgeFile,
+  KnowledgeRuntime,
 } from "./types.js";
 export { defineTool } from "./types.js";
 export { webSearchTool, SEARCH_PROVIDERS } from "./webSearch.js";
@@ -64,6 +67,7 @@ export { createSkillTool } from "./createskill.js";
 export { todoWriteTool } from "./todowrite.js";
 export { readTodosTool } from "./todoread.js";
 export { memoryTool, MEMORY_OPERATIONS } from "./memory.js";
+export { knowledgeTool, KNOWLEDGE_OPERATIONS } from "./knowledge.js";
 export { submitPlanTool } from "./submit_plan.js";
 export { askUserTool, ASK_ANSWERED, ASK_TIMEOUT } from "./askuser.js";
 export { embedUrlTool } from "./embedUrl.js";
@@ -105,6 +109,7 @@ export function createToolRegistry(): ToolRegistry {
     todoWriteTool,
     readTodosTool,
     memoryTool,
+    knowledgeTool,
     embedUrlTool,
     attachFilesTool,
   ]);
@@ -134,6 +139,7 @@ export const tools = {
   todoWriteTool,
   readTodosTool,
   memoryTool,
+  knowledgeTool,
   embedUrlTool,
   attachFilesTool,
 };

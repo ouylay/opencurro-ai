@@ -155,6 +155,47 @@ export interface MemoryRuntime {
   remove(path: string, ctx: ToolContext): ToolResult;
 }
 
+/**
+ * A single knowledge file. `path` is relative to the virtual knowledge root ("/knowledge/") — a
+ * bare name ("docs.md") or a nested path ("docs/api.md"). Knowledge files are authored by the user
+ * (manual creation, file/folder upload, or scraped URLs) and by the agent via the `knowledge`
+ * tool, and stored in the user's browser (localStorage); they travel with each turn. Unlike memory,
+ * there are NO pre-added/default files and no per-file character limits.
+ */
+export interface KnowledgeFile {
+  path: string;
+  content: string;
+}
+
+/**
+ * Runtime bridge injected into the ToolContext for the main agent's turn so the `knowledge` tool
+ * can search/read/create/edit/delete/list knowledge files. Absent from the sub-agent tool context.
+ * Every mutation emits a `knowledge_updated` SSE event so the frontend persists the change back to
+ * the user's browser. Each operation returns a fully structured ToolResult (including structured
+ * errors for missing files, duplicate creates, and unmatched edit snippets).
+ */
+export interface KnowledgeRuntime {
+  /** The current knowledge files received from the user's browser at turn start (may be empty). */
+  readonly files: KnowledgeFile[];
+  /** True when the user has at least one knowledge file this turn. */
+  hasKnowledge(): boolean;
+  /**
+   * The hint appended to the user's FIRST message of a chat WHEN a knowledge base exists. Returns
+   * "" when the knowledge base is empty (no hint is added). It advertises the knowledge tool and a
+   * compact file tree — it never dumps file contents.
+   */
+  firstMessageHint(): string;
+  list(): ToolResult;
+  read(
+    path: string,
+    opts?: { limit?: number; offset?: number; returnLineNumber?: boolean },
+  ): ToolResult;
+  create(path: string, content: unknown, ctx: ToolContext): ToolResult;
+  edit(path: string, oldStr: unknown, newStr: unknown, ctx: ToolContext): ToolResult;
+  remove(path: string, ctx: ToolContext): ToolResult;
+  search(query: unknown): ToolResult;
+}
+
 /** Status a todo can be in. */
 export type TodoStatus = "pending" | "in_progress" | "completed";
 
@@ -261,6 +302,8 @@ export interface ToolContext {
   todos?: TodoRuntime;
   /** Memory runtime — present only for main-agent tool calls, never for sub-agent tool calls. */
   memory?: MemoryRuntime;
+  /** Knowledge runtime — present only for main-agent tool calls, never for sub-agent tool calls. */
+  knowledge?: KnowledgeRuntime;
   /** Id of the tool call currently executing; used to correlate nested sub-agent events in the UI. */
   toolCallId?: string;
   /**
