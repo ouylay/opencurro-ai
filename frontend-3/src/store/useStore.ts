@@ -9,6 +9,7 @@ import type {
   Conversation,
   CustomProvider,
   FetchProvider,
+  KnowledgeFile,
   MemoryFile,
   ModelInfo,
   PlanApprovalStatus,
@@ -34,6 +35,7 @@ import {
   isPreaddedMemory,
   mergeMemoryWithDefaults,
 } from "@/lib/defaultMemory";
+import { normalizeKnowledgeFiles, normalizeKnowledgePath } from "@/lib/knowledge";
 
 interface AppState {
   // Persisted
@@ -44,6 +46,7 @@ interface AppState {
   skills: Skill[];
   todos: TodoItem[];
   memory: MemoryFile[];
+  knowledge: KnowledgeFile[];
   customProviders: CustomProvider[];
 
   // Ephemeral UI
@@ -56,6 +59,7 @@ interface AppState {
   skillsOpen: boolean;
   todosOpen: boolean;
   memoryOpen: boolean;
+  knowledgeOpen: boolean;
   filesOpen: boolean;
   streaming: boolean;
   filesVersion: number;
@@ -149,6 +153,13 @@ interface AppState {
   saveMemoryFile: (path: string, content: string, originalPath?: string) => string | null;
   deleteMemoryFile: (path: string) => void;
 
+  // Actions — knowledge files (persisted in the browser; owned by the `knowledge` tool + UI)
+  setKnowledge: (files: KnowledgeFile[]) => void;
+  saveKnowledgeFile: (path: string, content: string, originalPath?: string) => string | null;
+  deleteKnowledgeFile: (path: string) => void;
+  /** Bulk add knowledge files (upload / URL fetch). Returns the number actually added. */
+  addKnowledgeFiles: (files: KnowledgeFile[]) => number;
+
   // Actions — browser preview (embed_url) & attached files (attach_files)
   setPreview: (url: string) => void;
   setPreviewOpen: (open: boolean) => void;
@@ -179,6 +190,7 @@ interface AppState {
   setSkillsOpen: (v: boolean) => void;
   setTodosOpen: (v: boolean) => void;
   setMemoryOpen: (v: boolean) => void;
+  setKnowledgeOpen: (v: boolean) => void;
   setStreaming: (v: boolean) => void;
   bumpFiles: () => void;
 }
@@ -252,6 +264,7 @@ export const useStore = create<AppState>()(
       skills: [...DEFAULT_SKILLS],
       todos: [],
       memory: DEFAULT_MEMORY_FILES.map((f) => ({ ...f })),
+      knowledge: [],
       customProviders: [],
 
       providers: [],
@@ -263,6 +276,7 @@ export const useStore = create<AppState>()(
       skillsOpen: false,
       todosOpen: false,
       memoryOpen: false,
+      knowledgeOpen: false,
       filesOpen: false,
       streaming: false,
       filesVersion: 0,
@@ -662,6 +676,74 @@ export const useStore = create<AppState>()(
           };
         }),
 
+      // Replace the whole knowledge set (used when the `knowledge` tool emits knowledge_updated).
+      // Defends against malformed input. There are NO defaults — an empty set is valid.
+      setKnowledge: (files) =>
+        set((s) => ({
+          knowledge: Array.isArray(files) ? normalizeKnowledgeFiles(files) : s.knowledge,
+        })),
+
+      // Create or update a single knowledge file from the UI (Knowledge manager editor). Enforces
+      // unique, valid paths (case-insensitive) and renames when originalPath differs. Returns an
+      // error string, or null on success.
+      saveKnowledgeFile: (path, content, originalPath) => {
+        const cleanPath = normalizeKnowledgePath(path);
+        if (!cleanPath) {
+          return "A valid file path is required (no empty, '.', or '..' segments).";
+        }
+
+        const original = originalPath ? normalizeKnowledgePath(originalPath) : "";
+        const clash = get().knowledge.some(
+          (f) =>
+            f.path.toLowerCase() === cleanPath.toLowerCase() &&
+            (!original || f.path.toLowerCase() !== original.toLowerCase()),
+        );
+        if (clash) return `A knowledge file named "${cleanPath}" already exists.`;
+
+        set((s) => {
+          const exists = s.knowledge.some(
+            (f) => f.path.toLowerCase() === (original || cleanPath).toLowerCase(),
+          );
+          const knowledge = exists
+            ? s.knowledge.map((f) =>
+                f.path.toLowerCase() === (original || cleanPath).toLowerCase()
+                  ? { path: cleanPath, content }
+                  : f,
+              )
+            : [...s.knowledge, { path: cleanPath, content }];
+          return { knowledge: normalizeKnowledgeFiles(knowledge) };
+        });
+        return null;
+      },
+
+      // Delete a knowledge file by path (case-insensitive).
+      deleteKnowledgeFile: (path) =>
+        set((s) => {
+          const target = normalizeKnowledgePath(path);
+          return {
+            knowledge: s.knowledge.filter((f) => f.path.toLowerCase() !== target.toLowerCase()),
+          };
+        }),
+
+      // Bulk add knowledge files (from file/folder upload or URL fetch). Later files overwrite
+      // earlier ones with the same path; invalid paths are dropped. Returns how many landed.
+      addKnowledgeFiles: (files) => {
+        if (!Array.isArray(files) || files.length === 0) return 0;
+        let added = 0;
+        set((s) => {
+          const byKey = new Map(s.knowledge.map((f) => [f.path.toLowerCase(), f]));
+          for (const file of files) {
+            const cleanPath = normalizeKnowledgePath(file?.path ?? "");
+            if (!cleanPath) continue;
+            const content = typeof file?.content === "string" ? file.content : "";
+            byKey.set(cleanPath.toLowerCase(), { path: cleanPath, content });
+            added += 1;
+          }
+          return { knowledge: normalizeKnowledgeFiles([...byKey.values()]) };
+        });
+        return added;
+      },
+
       addCustomProvider: (input) => {
         const now = Date.now();
         const provider: CustomProvider = {
@@ -749,6 +831,7 @@ export const useStore = create<AppState>()(
       setSkillsOpen: (skillsOpen) => set({ skillsOpen }),
       setTodosOpen: (todosOpen) => set({ todosOpen }),
       setMemoryOpen: (memoryOpen) => set({ memoryOpen }),
+      setKnowledgeOpen: (knowledgeOpen) => set({ knowledgeOpen }),
       setFilesOpen: (filesOpen) => set({ filesOpen }),
       setPreview: (url) =>
         set((s) => ({ preview: { url, open: s.preview.url !== url || s.preview.open } })),
@@ -784,6 +867,9 @@ export const useStore = create<AppState>()(
           memory: mergeMemoryWithDefaults(
             Array.isArray(p.memory) ? p.memory : current.memory,
           ),
+          knowledge: normalizeKnowledgeFiles(
+            Array.isArray(p.knowledge) ? p.knowledge : current.knowledge,
+          ),
           customProviders: Array.isArray(p.customProviders) ? p.customProviders : current.customProviders,
         };
       },
@@ -795,6 +881,7 @@ export const useStore = create<AppState>()(
         skills: s.skills,
         todos: s.todos,
         memory: s.memory,
+        knowledge: s.knowledge,
         customProviders: s.customProviders,
       }),
     },

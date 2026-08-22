@@ -122,6 +122,44 @@ export async function decidePlan(
   }
 }
 
+export interface KnowledgeFetchRequest {
+  url?: string;
+  method?: string;
+  headers?: Record<string, string>;
+  api_key?: string;
+  api_key_header?: string;
+  curl?: string;
+  format?: "markdown" | "text" | "json" | "autodetect";
+}
+
+export interface KnowledgeFetchResult {
+  ok: boolean;
+  url: string;
+  status: number;
+  method?: string;
+  content: string;
+  format?: string;
+  title?: string | null;
+  description?: string | null;
+  content_type?: string;
+  chars?: number;
+}
+
+/**
+ * Fetch a URL (or execute a pasted curl command) through the backend's built-in scraper and return
+ * the scraped content for the user to review before saving it as a knowledge file. The browser
+ * cannot fetch arbitrary cross-origin URLs, so this always goes through the backend.
+ */
+export async function fetchKnowledgeUrl(
+  body: KnowledgeFetchRequest,
+): Promise<KnowledgeFetchResult> {
+  return requestJson<KnowledgeFetchResult>(routeUrl(API_ROUTES.knowledgeFetch), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function streamChat(body: StreamRequest, signal?: AbortSignal): Promise<Response> {
   return fetch(routeUrl(API_ROUTES.chatStream), {
     method: "POST",

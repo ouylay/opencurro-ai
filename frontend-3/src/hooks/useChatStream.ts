@@ -8,6 +8,7 @@ import type {
   BackendSkill,
   BackendSubAgent,
   ChatMessage,
+  KnowledgeFile,
   MemoryFile,
   SSEEventData,
   TodoItem,
@@ -229,6 +230,12 @@ export function useChatStream(onFilesChanged?: () => void) {
       // first message of a chat.
       const memory: MemoryFile[] = store.memory;
 
+      // Knowledge files also live in the browser (localStorage) and travel with each turn. They are
+      // the user's durable reference library read/maintained via the `knowledge` tool. Unlike
+      // memory they are NOT auto-loaded; the backend only appends a short hint to the first message
+      // when a knowledge base exists.
+      const knowledge: KnowledgeFile[] = store.knowledge;
+
       const userMsg: ChatMessage = {
         id: uid("msg"),
         role: "user",
@@ -285,6 +292,7 @@ export function useChatStream(onFilesChanged?: () => void) {
             skills,
             todos,
             memory,
+            knowledge,
           },
           controller.signal,
         );
@@ -424,6 +432,14 @@ export function useChatStream(onFilesChanged?: () => void) {
                   // the browser so it survives reloads and travels with future turns/sessions.
                   if (Array.isArray(data.memoryFiles)) {
                     s.setMemory(data.memoryFiles as MemoryFile[]);
+                  }
+                  break;
+                }
+                case "knowledge_updated": {
+                  // The knowledge tool created/edited/deleted a file — persist the full current set
+                  // to the browser so it survives reloads and travels with future turns/sessions.
+                  if (Array.isArray(data.knowledgeFiles)) {
+                    s.setKnowledge(data.knowledgeFiles as KnowledgeFile[]);
                   }
                   break;
                 }

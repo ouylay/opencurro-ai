@@ -286,6 +286,60 @@ export interface MemoryToolResult {
   };
 }
 
+/**
+ * A single knowledge file, stored in the browser (localStorage) — never on the server. `path` is
+ * relative to the virtual knowledge root (/knowledge/): a bare name ("docs.md") or a nested path
+ * ("docs/api.md"). Knowledge files are authored by the user (manual creation, file/folder upload,
+ * or scraped URLs) and by the agent via the `knowledge` tool. Unlike memory, there are NO pre-added
+ * files and no per-file character limits — an empty knowledge base is the valid default.
+ */
+export interface KnowledgeFile {
+  path: string;
+  content: string;
+}
+
+/** Structured result streamed back for the `knowledge` tool (any of its six operations). */
+export interface KnowledgeToolResult {
+  ok?: boolean;
+  data?: {
+    // knowledge_list
+    count?: number;
+    files?: Array<{ path?: string; chars?: number; lines?: number }>;
+    tree?: string;
+    // knowledge_read
+    path?: string;
+    content?: string;
+    chars?: number;
+    lines?: number;
+    total_lines?: number;
+    first_line?: number;
+    last_line?: number;
+    truncated?: boolean;
+    // knowledge_search
+    query?: string;
+    file_count?: number;
+    matches?: Array<{
+      path?: string;
+      line_numbers?: number[];
+      lines?: Array<{ line?: number; text?: string }>;
+      match_count?: number;
+    }>;
+    formatted?: string;
+    // knowledge_create / knowledge_edit / knowledge_delete
+    created?: boolean;
+    deleted?: boolean;
+    message?: string;
+  };
+  error?: {
+    code?: string;
+    message?: string;
+    available_paths?: string[];
+    occurrences?: number;
+    total_lines?: number;
+    missing_field?: string;
+  };
+}
+
 /** One file attached to the conversation by the attach_files tool (for preview/download). */
 export interface AttachedFile {
   /** The backend-issued unique id for the attachment (used as a React key). */
@@ -374,6 +428,7 @@ export interface StreamRequest {
   skills?: BackendSkill[];
   todos?: TodoItem[];
   memory?: MemoryFile[];
+  knowledge?: KnowledgeFile[];
 }
 
 /** SSE event payloads emitted by the curro-ai agent. */
@@ -412,6 +467,8 @@ export interface SSEEventData {
   todos?: TodoItem[];
   // memory_updated (memory tool) fields
   memoryFiles?: MemoryFile[];
+  // knowledge_updated (knowledge tool) fields
+  knowledgeFiles?: KnowledgeFile[];
   // embed_url fields
   url?: string;
   // attach_files fields

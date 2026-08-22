@@ -80,6 +80,12 @@ export const API_ROUTES = {
     path: "/api/files/download",
     description: "Download a workspace file as an attachment.",
   },
+  knowledgeFetch: {
+    name: "knowledge.fetch",
+    method: "POST",
+    path: "/api/knowledge/fetch",
+    description: "Fetch a URL (or run a curl) via the built-in scraper for the knowledge base.",
+  },
 } as const satisfies Record<string, ApiRoute>;
 
 export type ApiRouteName = keyof typeof API_ROUTES;
